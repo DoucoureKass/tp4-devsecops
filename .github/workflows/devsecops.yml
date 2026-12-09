@@ -13,7 +13,7 @@ jobs:
     name: "1. Secrets (Gitleaks)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -28,7 +28,7 @@ jobs:
     container:
       image: semgrep/semgrep
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Règles du projet sur le code livré (BLOQUANT)
@@ -53,7 +53,7 @@ jobs:
     name: "Tests automatisés"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -66,7 +66,7 @@ jobs:
     name: "3. Dépendances + SBOM (Trivy)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Vulnérabilités des dépendances (BLOQUANT si HIGH ou CRITICAL corrigeable)
@@ -97,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [secrets, sast, tests, dependances]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Construire l'image
@@ -136,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: image
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v7
