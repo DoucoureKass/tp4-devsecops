@@ -42,7 +42,7 @@ jobs:
           semgrep scan --config p/javascript --metrics=off
           --exclude vulnerable --exclude tests
           --json --output semgrep-communaute.json || true
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: rapport-semgrep
@@ -87,7 +87,7 @@ jobs:
           format: cyclonedx
           output: sbom-source.cdx.json
           skip-setup-trivy: true
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom-source
           path: sbom-source.cdx.json
@@ -121,11 +121,11 @@ jobs:
           skip-setup-trivy: true
       - name: Sauvegarder l'image pour le scan ZAP
         run: docker save fil-rouge:${{ github.sha }} -o image.tar
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom-image
           path: sbom-image.cdx.json
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: image-docker
           path: image.tar
@@ -161,7 +161,7 @@ jobs:
             -t "http://localhost:3000/recherche?q=fil-rouge" \
             -c rules.tsv -I \
             -r rapport-zap.html -J rapport-zap.json
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: rapport-zap
