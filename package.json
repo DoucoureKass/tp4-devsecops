@@ -1,0 +1,10 @@
+{
+  "name": "fil-rouge-etudiants",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serveur.js",
+    "test": "node --test --test-reporter=spec tests/apres.test.js",
+    "test:avant": "node --test --test-reporter=spec tests/avant.test.js"
+  }
+}

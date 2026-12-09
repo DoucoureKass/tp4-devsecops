@@ -1,0 +1,10 @@
+.git
+.github
+.semgrep
+.zap
+node_modules
+tests
+vulnerable
+*.md
+.env
+.env.*

@@ -1,0 +1,13 @@
+title = "Gitleaks - fil rouge"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Faux mots de passe et faux secret de test, publics par nature (données de démo du TP)"
+regexes = [
+  '''Soleil-Bamako-2026''',
+  '''Fleuve-Niger-2026''',
+  '''secret-de-test-operateur''',
+  '''mauvais-secret''',
+]

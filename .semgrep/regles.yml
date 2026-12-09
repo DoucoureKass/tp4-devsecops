@@ -1,0 +1,72 @@
+rules:
+  - id: sql-concatenee
+    languages: [javascript]
+    severity: ERROR
+    message: >-
+      Requête SQL construite par concaténation : risque d'injection SQL (CWE-89).
+      Utiliser une requête paramétrée : db.prepare('... WHERE id = ?').get(id).
+    metadata:
+      cwe: "CWE-89: Injection SQL"
+      owasp: "A03:2021 - Injection"
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$METHODE("..." + $X, ...)
+          - pattern: $DB.$METHODE(`...${$X}...`, ...)
+      - metavariable-regex:
+          metavariable: $METHODE
+          regex: ^(prepare|exec|query)$
+
+  - id: xss-html-non-echappe
+    mode: taint
+    languages: [javascript]
+    severity: ERROR
+    message: >-
+      Une donnée venant de la requête est renvoyée dans la page sans échappement :
+      risque de XSS (CWE-79). Passer la valeur dans echapperHtml(...) avant de l'afficher.
+    metadata:
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A03:2021 - Injection"
+    pattern-sources:
+      - pattern: $URL.searchParams.get(...)
+      - pattern: $REQ.headers
+      - pattern: JSON.parse(...)
+    pattern-sanitizers:
+      - pattern: echapperHtml(...)
+      - pattern: JSON.stringify(...)
+    pattern-sinks:
+      - pattern: $RES.end(...)
+      - pattern: $RES.write(...)
+
+  - id: hash-faible
+    languages: [javascript]
+    severity: ERROR
+    message: >-
+      MD5 et SHA-1 sont cassés : ne jamais les utiliser pour des mots de passe ou des signatures
+      (CWE-328). Mots de passe : PBKDF2 / scrypt / Argon2. Signatures : HMAC-SHA256.
+    metadata:
+      cwe: "CWE-328: Hachage faible"
+    pattern-either:
+      - pattern: createHash("md5")
+      - pattern: createHash("sha1")
+      - pattern: $CRYPTO.createHash("md5")
+      - pattern: $CRYPTO.createHash("sha1")
+
+  - id: aleatoire-non-cryptographique
+    languages: [javascript]
+    severity: ERROR
+    message: >-
+      Math.random() est prévisible : ne jamais l'utiliser pour un identifiant de session,
+      un jeton ou une référence de paiement (CWE-338). Utiliser crypto.randomBytes().
+    metadata:
+      cwe: "CWE-338: Générateur aléatoire faible"
+    pattern: Math.random()
+
+  - id: fuite-pile-erreur
+    languages: [javascript]
+    severity: ERROR
+    message: >-
+      La pile d'erreur (stack trace) est renvoyée au client : fuite d'informations internes
+      (CWE-209). Renvoyer un message générique et garder le détail dans les logs serveur.
+    metadata:
+      cwe: "CWE-209: Message d'erreur trop détaillé"
+    pattern: "{..., $CLE: $E.stack, ...}"

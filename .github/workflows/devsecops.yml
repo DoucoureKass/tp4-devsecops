@@ -1,0 +1,171 @@
+name: Pipeline DevSecOps
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: "1. Secrets (Gitleaks)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  sast:
+    name: "2. Code (Semgrep)"
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Règles du projet sur le code livré (BLOQUANT)
+        run: >
+          semgrep scan --config .semgrep/regles.yml --metrics=off --error
+          --exclude vulnerable --exclude tests
+      - name: Preuve que les règles détectent les failles du code du prof (non bloquant)
+        run: semgrep scan --config .semgrep/regles.yml --metrics=off vulnerable/ || true
+      - name: Règles OWASP/JavaScript de la communauté (rapport, non bloquant)
+        run: >
+          semgrep scan --config p/javascript --metrics=off
+          --exclude vulnerable --exclude tests
+          --json --output semgrep-communaute.json || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: rapport-semgrep
+          path: semgrep-communaute.json
+          if-no-files-found: ignore
+
+  tests:
+    name: "Tests automatisés"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm test
+
+  dependances:
+    name: "3. Dépendances + SBOM (Trivy)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Vulnérabilités des dépendances (BLOQUANT si HIGH ou CRITICAL corrigeable)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: SBOM du code source (CycloneDX)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom-source.cdx.json
+          skip-setup-trivy: true
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sbom-source
+          path: sbom-source.cdx.json
+
+  image:
+    name: "4. Image Docker (Trivy)"
+    runs-on: ubuntu-latest
+    needs: [secrets, sast, tests, dependances]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Construire l'image
+        run: docker build -t fil-rouge:${{ github.sha }} .
+      - name: Vulnérabilités de l'image (BLOQUANT si HIGH ou CRITICAL corrigeable)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: fil-rouge:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: SBOM de l'image (CycloneDX)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: fil-rouge:${{ github.sha }}
+          format: cyclonedx
+          output: sbom-image.cdx.json
+          skip-setup-trivy: true
+      - name: Sauvegarder l'image pour le scan ZAP
+        run: docker save fil-rouge:${{ github.sha }} -o image.tar
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sbom-image
+          path: sbom-image.cdx.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: image-docker
+          path: image.tar
+          retention-days: 1
+
+  dast:
+    name: "5. Application en marche (ZAP)"
+    runs-on: ubuntu-latest
+    needs: image
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: image-docker
+      - name: Démarrer l'application (environnement de test)
+        run: |
+          docker load -i image.tar
+          docker run -d --name app -p 3000:3000 \
+            -e MM_SECRET="$(openssl rand -hex 32)" \
+            fil-rouge:${{ github.sha }}
+          for i in $(seq 1 30); do
+            curl -fs "http://localhost:3000/recherche?q=test" > /dev/null && exit 0
+            sleep 1
+          done
+          echo "L'application n'a pas démarré" && docker logs app && exit 1
+      - name: Scan ZAP baseline (BLOQUANT sur les règles FAIL de .zap/rules.tsv)
+        run: |
+          mkdir -p zap && cp .zap/rules.tsv zap/ && chmod -R 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t "http://localhost:3000/recherche?q=fil-rouge" \
+            -c rules.tsv -I \
+            -r rapport-zap.html -J rapport-zap.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: rapport-zap
+          path: zap/rapport-zap.*
+      - name: Arrêter l'application
+        if: always()
+        run: docker rm -f app || true
