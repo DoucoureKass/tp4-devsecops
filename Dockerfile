@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:25-alpine
 
 RUN apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
