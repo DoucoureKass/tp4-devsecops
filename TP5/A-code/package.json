@@ -1,0 +1,9 @@
+{
+  "name": "tp5-journalisation",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test --test-reporter=spec tests/journalisation.test.js"
+  }
+}
